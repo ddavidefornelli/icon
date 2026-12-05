@@ -1,3 +1,9 @@
 chess
-pyswip
-pytest
+numpy
+pandas
+scikit-learn
+scipy
+torch
+zstandard
+joblib
+tabulate

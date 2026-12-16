@@ -59,10 +59,17 @@ def run_benchmark(n_sets: int = 5, per_set: int = 10, depth: int = 2) -> None:
     RESULTS.mkdir(exist_ok=True)
     position_sets = generate_test_positions(n_sets=n_sets, per_set=per_set)
 
+    # Ogni riga aggiunge un solo fattore alla precedente
+    ab_kb_eval = ChessEngine(depth=depth, use_ml=False, use_kb_in_search=False)
+    ab_kb_order = ChessEngine(depth=depth, use_ml=False)
+    ab_kb_order.searcher.max_extensions = 0
     configs = [
-        ("Minimax puro (no pruning)", ChessEngine(depth=depth, use_alpha_beta=False, use_kb_in_search=False, use_ml=False)),
-        ("Minimax + Alpha-Beta (base)", ChessEngine(depth=depth, use_alpha_beta=True, use_kb_in_search=False, use_ml=False)),
-        ("Minimax + Alpha-Beta + KB Search", ChessEngine(depth=depth, use_alpha_beta=True, use_kb_in_search=True, use_ml=True)),
+        ("Minimax puro (no pruning)", ChessEngine(depth=depth, use_alpha_beta=False, use_kb=False, use_ml=False)),
+        ("+ Alpha-Beta", ChessEngine(depth=depth, use_kb=False, use_ml=False)),
+        ("+ KB nella valutazione", ab_kb_eval),
+        ("+ KB nell'ordinamento mosse", ab_kb_order),
+        ("+ KB nelle estensioni", ChessEngine(depth=depth, use_ml=False)),
+        ("+ ML (sistema completo)", ChessEngine(depth=depth)),
     ]
 
     records: list[dict[str, float | str | int]] = []

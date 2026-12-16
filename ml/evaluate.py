@@ -19,11 +19,14 @@ import pandas as pd
 from scipy import stats
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.model_selection import GridSearchCV
+from threadpoolctl import ThreadpoolController
 
 from ml.features import A_NAMES, DATA, features_a, load
 
-MODEL = DATA / "eval_model.joblib"
+MODEL = DATA.parent / "models" / "eval_model.joblib"
 _model = None
+# Su poche posizioni alla volta un solo thread e' molto piu' veloce
+_threads = ThreadpoolController()
 
 
 def train():
@@ -40,11 +43,14 @@ def _predict(boards: list[chess.Board]) -> np.ndarray:
     global _model
     if _model is None:
         _model = joblib.load(MODEL)
-    return np.clip(_model.predict(np.array([features_a(b) for b in boards])), 1e-4, 1 - 1e-4)
+    X = np.array([features_a(b) for b in boards])
+    with _threads.limit(limits=1):
+        return np.clip(_model.predict(X), 1e-4, 1 - 1e-4)
 
 
-def evaluate(fen: str) -> dict:
-    p = float(_predict([chess.Board(fen)])[0])
+def evaluate(position: str | chess.Board) -> dict:
+    board = chess.Board(position) if isinstance(position, str) else position
+    p = float(_predict([board])[0])
     return {"win_prob": round(p, 4), "cp": round(math.log(p / (1 - p)) / 0.00368208)}
 
 

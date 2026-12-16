@@ -18,6 +18,7 @@ class SearchStats:
     leaf_nodes: int = 0
     alpha_beta_cutoffs: int = 0
     kb_guided_extensions: int = 0
+    kb_pruned: int = 0
     elapsed_ms: float = 0.0
     best_move: chess.Move | None = None
     best_score_cp: float = 0.0
@@ -109,7 +110,12 @@ class AlphaBetaSearcher:
 
         if board.is_game_over(claim_draw=True):
             stats.leaf_nodes += 1
-            return float(self.evaluator.evaluate(board, detailed=False)), []
+            score = float(self.evaluator.evaluate(board, detailed=False))
+            if board.is_checkmate():
+                # A parità di esito conviene il matto più vicino (più profondità residua)
+                remaining = max(depth - extensions_used, 0)
+                score += remaining if score > 0 else -remaining
+            return score, []
 
         # Utilizzo della KB DURANTE la ricerca: estensione tattica se il re è sotto pressione
         if depth == 0 and self.use_kb_in_search and extensions_used < self.max_extensions:

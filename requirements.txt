@@ -1,8 +1,10 @@
 chess
 numpy
 pandas
-scikit-learn
+pyswip
+scikit-learn==1.9.1
 scipy
+threadpoolctl
 torch
 zstandard
 joblib

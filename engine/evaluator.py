@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+import warnings
+
 import chess
 
 from engine.kb_interface import KBAdapter
@@ -114,6 +116,7 @@ class EvaluationWeights:
     kb_king_pressure: float = 50.0
     kb_passed_pawn: float = 30.0
     kb_bishop_pair: float = 25.0
+    kb_tactical: float = 0.0  # cp per punto di symbolic_score; 0 scelto in validazione (engine/ablation.py)
     ml_weight: float = 0.35  # Peso della componente appresa (0 = disabilitato)
 
 
@@ -143,8 +146,10 @@ class HybridEvaluator:
         kb_adapter: KBAdapter | None = None,
         weights: EvaluationWeights | None = None,
         use_ml: bool = True,
+        use_kb: bool = True,
     ) -> None:
         self.kb = kb_adapter or KBAdapter()
+        self.use_kb = use_kb
         self.weights = weights or EvaluationWeights()
         self.use_ml = use_ml
         self._ml_eval_fn = self._load_ml_evaluator() if use_ml else None
@@ -152,12 +157,10 @@ class HybridEvaluator:
     @staticmethod
     def _load_ml_evaluator():
         """Carica in sicurezza la funzione evaluate del Componente 3 se il modello è presente."""
-        try:
-            from ml.evaluate import MODEL, evaluate as ml_evaluate
-            if MODEL.exists():
-                return ml_evaluate
-        except Exception:
-            pass
+        from ml.evaluate import MODEL, evaluate as ml_evaluate
+        if MODEL.exists():
+            return ml_evaluate
+        warnings.warn(f"Modello ML assente ({MODEL}): valutazione senza componente appresa")
         return None
 
     def evaluate(self, board: chess.Board, detailed: bool = False) -> float | EvaluationBreakdown:
@@ -182,19 +185,15 @@ class HybridEvaluator:
         king_cp = w.king_safety * self._evaluate_king_safety(board)
         pawn_cp = w.pawn_structure * self._evaluate_pawn_structure(board)
 
-        kb_facts = self.kb.query(board)
+        kb_facts = self.kb.query(board) if self.use_kb else {}
         kb_cp = self._evaluate_kb(board, kb_facts)
 
         heuristic_total = mat_cp + pst_cp + mob_cp + cen_cp + king_cp + pawn_cp + kb_cp
 
         ml_cp: float | None = None
         if self._ml_eval_fn is not None and w.ml_weight > 0:
-            try:
-                ml_res = self._ml_eval_fn(board.fen())
-                ml_cp = float(ml_res["cp"])
-                total = (1.0 - w.ml_weight) * heuristic_total + w.ml_weight * ml_cp
-            except Exception:
-                total = heuristic_total
+            ml_cp = float(self._ml_eval_fn(board)["cp"])
+            total = (1.0 - w.ml_weight) * heuristic_total + w.ml_weight * ml_cp
         else:
             total = heuristic_total
 
@@ -299,6 +298,9 @@ class HybridEvaluator:
             score += w.kb_bishop_pair
         if kb.get("black_bishop_pair"):
             score -= w.kb_bishop_pair
+
+        # Conclusioni tattiche della KB: pezzi indifesi, forchette, sovraccarichi, scacco
+        score += w.kb_tactical * kb.get("symbolic_score", 0)
 
         # 2. Compatibilità diretta con le chiavi relative al turno (esempio nelle slide)
         if "white_king_under_pressure" not in kb and kb.get("king_under_pressure"):

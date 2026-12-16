@@ -99,9 +99,9 @@ evaluate(fen)       # {"win_prob": 0.54, "cp": 45}, dal punto di vista del bianc
 best_move(board)    # mossa scelta guardando una semimossa avanti con il modello
 ```
 
-`cp` è la probabilità riconvertita in centipawn con l'inversa della formula di Lichess, così il motore può usarla come una valutazione classica. Il modello finale è un gradient boosting sulle feature A, addestrato su tutte le 100.000 posizioni con gli iperparametri scelti da una GridSearchCV a 3 fold (`data/eval_model.joblib`). Costo: circa 0,15 ms per il calcolo delle feature di una posizione.
+`cp` è la probabilità riconvertita in centipawn con l'inversa della formula di Lichess, così il motore può usarla come una valutazione classica. Il modello finale è un gradient boosting sulle feature A, addestrato su tutte le 100.000 posizioni con gli iperparametri scelti da una GridSearchCV a 3 fold (`models/eval_model.joblib`, incluso nel repository). Costo: circa 0,15 ms per le feature e 0,23 ms per la predizione. La predizione usa un solo thread: con il parallelismo di default, su una posizione alla volta, richiedeva 1,5 ms.
 
 ## Sviluppi
 
 - Aggiungere al gruppo A le feature dedotte dalla KB del componente 1 e misurare con lo stesso protocollo se migliorano MAE e scelta della mossa (confronto A contro A+KB).
-- Ripetere il test di scelta della mossa a profondità 2–3, dentro la ricerca del componente 2.
+- Migliorare l'integrazione nella ricerca: a profondità 2, con euristica e KB, il modello porta l'accordo con Stockfish da 0,269 a 0,287 (p = 0,004; dettagli in `docs/engine.md`, sezione 5.2).

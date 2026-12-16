@@ -12,6 +12,7 @@ class KnowledgeBase:
         base_dir = Path(__file__).resolve().parent
 
         self.prolog.consult(str(base_dir / "facts.pl"))
+        self.prolog.consult(str(base_dir / "geometry.pl"))
         self.prolog.consult(str(base_dir / "rules.pl"))
 
     def reset(self):
@@ -32,51 +33,43 @@ class KnowledgeBase:
     def set_turn(self, color):
         list(self.prolog.query(f"set_turn({color})"))
 
+    def load_board(self, board):
+        """Trasferisce la posizione in Prolog, che ne deduce attacchi e difese."""
+        pieces = ",".join(
+            f"piece({chess.COLOR_NAMES[p.color]},{chess.piece_name(p.piece_type)},{chess.square_name(sq)})"
+            for sq, p in board.piece_map().items()
+        )
+        list(self.prolog.query(f"load_position([{pieces}],{chess.COLOR_NAMES[board.turn]})"))
+
     def load_fen(self, fen):
         """Converte una posizione FEN in fatti Prolog."""
 
         board = chess.Board(fen)
-        self.reset()
-
-        # 1. Inserimento dei pezzi
-        for square, piece in board.piece_map().items():
-
-            color = "white" if piece.color == chess.WHITE else "black"
-            piece_type = chess.piece_name(piece.piece_type)
-            square_name = chess.square_name(square)
-
-            self.add_piece(color, piece_type, square_name)
-
-        # 2. Inserimento del giocatore di turno
-        turn = "white" if board.turn == chess.WHITE else "black"
-        self.set_turn(turn)
-
-        # 3. Estrazione di attacchi e difese
-        for origin, piece in board.piece_map().items():
-
-            color = "white" if piece.color == chess.WHITE else "black"
-            origin_name = chess.square_name(origin)
-
-            for target in board.attacks(origin):
-
-                target_piece = board.piece_at(target)
-
-                # Consideriamo solo caselle occupate
-                if target_piece is None:
-                    continue
-
-                target_name = chess.square_name(target)
-
-                if target_piece.color == piece.color:
-                    self.add_defense(color, origin_name, target_name)
-                else:
-                    self.add_attack(color, origin_name, target_name)
+        self.load_board(board)
 
         return {
             "pieces": len(board.piece_map()),
-            "turn": turn,
+            "turn": chess.COLOR_NAMES[board.turn],
             "fen": board.fen()
         }
+
+    def holds(self, goal):
+        return bool(list(self.prolog.query(goal, maxresult=1)))
+
+    def analyze(self, board):
+        """Interfaccia per il motore (Componente 2): predicati dedotti dalla KB."""
+        self.load_board(board)
+        facts = {}
+        for color in ("white", "black"):
+            facts[f"{color}_king_under_pressure"] = self.holds(f"king_under_pressure({color})")
+            facts[f"{color}_passed_pawns"] = len(list(self.prolog.query(f"passed_pawn({color}, S)")))
+            facts[f"{color}_bishop_pair"] = self.holds(f"bishop_pair({color})")
+            facts[f"{color}_undefended"] = [f"{t} {s}" for t, s in self.analyze_undefended_pieces(color)]
+            facts[f"{color}_forks"] = [list(f) for f in self.analyze_forks(color)]
+            facts[f"{color}_overloaded"] = self.analyze_overloaded_pieces(color)
+        facts["king_under_pressure"] = facts[f"{chess.COLOR_NAMES[board.turn]}_king_under_pressure"]
+        facts["symbolic_score"] = self.evaluate_symbolic_position("white")["score"]
+        return facts
 
     def analyze_overloaded_pieces(self, color):
 

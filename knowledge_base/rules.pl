@@ -96,3 +96,46 @@ candidate_overloaded_defender(Color, DefenderSquare) :-
 
     attacked_piece(Color, _, Target1),
     attacked_piece(Color, _, Target2).
+% ==========================================
+% PRESSIONE SUL RE
+% ==========================================
+
+king_zone(Color, Square) :-
+    piece(Color, king, Square).
+king_zone(Color, Square) :-
+    piece(Color, king, KingSquare),
+    any_direction(DF, DR),
+    step(KingSquare, DF, DR, Square).
+
+% Numero di controlli avversari sulle case della zona del re.
+
+king_pressure(Color, N) :-
+    opponent(Color, Enemy),
+    aggregate_all(count, (king_zone(Color, S), controlled(Enemy, S)), N).
+
+king_under_pressure(Color) :-
+    king_in_check(Color), !.
+king_under_pressure(Color) :-
+    king_pressure(Color, N), N >= 3.
+
+% ==========================================
+% PEDONI PASSATI E COPPIA DEGLI ALFIERI
+% ==========================================
+
+ahead(white, R, R2) :- R2 > R.
+ahead(black, R, R2) :- R2 < R.
+
+stopped_pawn(Color, F, R) :-
+    opponent(Color, Enemy),
+    piece(Enemy, pawn, Square),
+    square(Square, F2, R2),
+    abs(F2 - F) =< 1,
+    ahead(Color, R, R2).
+
+passed_pawn(Color, Square) :-
+    piece(Color, pawn, Square),
+    square(Square, F, R),
+    \+ stopped_pawn(Color, F, R).
+
+bishop_pair(Color) :-
+    aggregate_all(count, piece(Color, bishop, _), N), N >= 2.

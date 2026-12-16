@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from typing import Any, Protocol
+import warnings
+
 import chess
 
 
@@ -13,7 +15,7 @@ class KnowledgeBaseProtocol(Protocol):
 
 
 class FallbackSymbolicKB:
-    """Analizzatore simbolico di fallback finché il Componente 1 non viene integrato.
+    """Sostituto ridotto, usato solo se SWI-Prolog non è installato (con avviso esplicito).
 
     Produce i predicati simbolici previsti dalle specifiche di progetto:
     - king_under_pressure / white_king_under_pressure / black_king_under_pressure
@@ -74,11 +76,21 @@ class FallbackSymbolicKB:
         return passed
 
 
+def load_knowledge_base() -> KnowledgeBaseProtocol:
+    """KB Prolog del Componente 1; se Prolog manca, avvisa e usa il sostituto."""
+    try:
+        from knowledge_base.kb_interface import KnowledgeBase
+        return KnowledgeBase()
+    except Exception as exc:  # pyswip solleva eccezioni diverse se manca SWI-Prolog
+        warnings.warn(f"KB Prolog non disponibile ({exc}): uso FallbackSymbolicKB")
+        return FallbackSymbolicKB()
+
+
 class KBAdapter:
-    """Adattatore che interroga la KB reale (se disponibile) o il fallback."""
+    """Interroga la KB e memorizza i risultati per posizione."""
 
     def __init__(self, external_kb: KnowledgeBaseProtocol | None = None) -> None:
-        self._kb: KnowledgeBaseProtocol = external_kb or FallbackSymbolicKB()
+        self._kb: KnowledgeBaseProtocol = external_kb or load_knowledge_base()
         self._cache: dict[str, dict[str, Any]] = {}
 
     def query(self, board: chess.Board) -> dict[str, Any]:

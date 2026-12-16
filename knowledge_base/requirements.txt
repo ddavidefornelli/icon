@@ -1,2 +1,2 @@
 pyswip==0.3.3
-python-chess==1.999
+chess
